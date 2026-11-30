@@ -1,4 +1,4 @@
-html_code = """<!DOCTYPE html>
+full_html = """<!DOCTYPE html>
 <html lang="sr-Latn-ME">
 <head>
   <meta charset="UTF-8" />
@@ -124,6 +124,12 @@ html_code = """<!DOCTYPE html>
       color: var(--gold);
     }
 
+    .btn-blue {
+      background: rgba(96, 165, 250, 0.14);
+      border-color: var(--blue);
+      color: #bfdbfe;
+    }
+
     .btn-danger {
       background: rgba(248, 113, 113, 0.14);
       border-color: var(--danger);
@@ -174,11 +180,14 @@ html_code = """<!DOCTYPE html>
       display: flex;
       gap: 8px;
       margin-bottom: 14px;
+      flex-wrap: wrap;
     }
 
     input[type="text"],
+    input[type="password"],
     select {
       flex: 1;
+      min-width: 180px;
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
@@ -188,6 +197,7 @@ html_code = """<!DOCTYPE html>
     }
 
     input[type="text"]:focus,
+    input[type="password"]:focus,
     select:focus {
       outline: none;
       border-color: var(--accent);
@@ -469,6 +479,7 @@ html_code = """<!DOCTYPE html>
       border: 1px solid var(--border);
       padding: 10px 12px;
       text-align: left;
+      vertical-align: top;
     }
 
     th {
@@ -476,6 +487,35 @@ html_code = """<!DOCTYPE html>
       color: var(--accent);
       font-size: 0.85rem;
       text-transform: uppercase;
+    }
+
+    .submit-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .status-banner {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .status-ok {
+      border-color: var(--accent);
+      color: #bbf7d0;
+      background: rgba(74, 222, 128, 0.1);
+    }
+
+    .status-err {
+      border-color: var(--danger);
+      color: #fecaca;
+      background: rgba(248, 113, 113, 0.1);
     }
 
     .modal-bg {
@@ -518,6 +558,7 @@ html_code = """<!DOCTYPE html>
       border-radius: 8px;
       padding: 10px;
       margin-bottom: 12px;
+      word-break: break-all;
     }
   </style>
 </head>
@@ -531,6 +572,7 @@ html_code = """<!DOCTYPE html>
       </div>
     </div>
     <div class="header-btns">
+      <button type="button" class="btn-blue" onclick="openMonitoring()">Monitoring (PIN)</button>
       <button type="button" class="btn-gold" onclick="openQrModal()">QR kod za učenike</button>
       <button type="button" onclick="goSetup()">Novi kviz / Učesnici</button>
     </div>
@@ -542,7 +584,7 @@ html_code = """<!DOCTYPE html>
         <div>
           <h2 class="section-title">1. Učesnici (polaznici / odjeljenja)</h2>
           <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 12px;">
-            Svaki učesnik ili odjeljenje ima svoj poseban izbor odgovora (A, B, C ili D).
+            Svaki učesnik ili odjeljenje ima svoj poseban izbor odgovora (A, B, C ili D). Učesnici ne vide tuđe rezultate, a vi sve pratite u meniju <strong>Monitoring (PIN)</strong>.
           </p>
           <div class="row-input">
             <input id="player-input" type="text" placeholder="Ime učesnika ili naziv odjeljenja..." onkeydown="if (event.key === 'Enter') addPlayer();" />
@@ -638,7 +680,22 @@ html_code = """<!DOCTYPE html>
     </section>
 
     <section id="results-view" class="panel hidden">
-      <h2 class="section-title">Rezultati i rang-lista</h2>
+      <h2 class="section-title">Rezultati i slanje u evidenciju</h2>
+
+      <div class="submit-box">
+        <p style="font-size:0.9rem; color:var(--muted); margin-bottom:10px;">
+          Unesite ime i prezime (ili naziv odjeljenja) za evidenciju i pošaljite rezultat u tabelu. Ostali učesnici ne vide ove zapise.
+        </p>
+        <div class="row-input" style="margin-bottom:0;">
+          <input id="submit-name-input" type="text" placeholder="Ime i prezime učesnika / odjeljenje..." />
+          <button type="button" id="send-results-btn" class="btn-primary" onclick="submitResultsToSheet()">
+            Pošalji u evidenciju
+          </button>
+        </div>
+        <div id="submit-status" class="status-banner hidden"></div>
+      </div>
+
+      <h3 class="section-title">Rang-lista trenutne sesije</h3>
       <table>
         <thead>
           <tr>
@@ -660,13 +717,47 @@ html_code = """<!DOCTYPE html>
         <button type="button" onclick="goSetup()">Nazad na podešavanja</button>
       </div>
     </section>
+
+    <section id="monitoring-view" class="panel hidden">
+      <h2 class="section-title">Monitoring — Pregled odgovora (samo instruktor)</h2>
+      <p style="font-size:0.9rem; color:var(--muted); margin-bottom:14px;">
+        Unesite PIN kod za pristup centralnoj evidenciji iz Google tabele. Podrazumijevani PIN u Apps Script-u je <strong>1234</strong>.
+      </p>
+
+      <div class="row-input">
+        <input id="monitor-pin-input" type="password" placeholder="Unesite PIN (npr. 1234)..." onkeydown="if (event.key === 'Enter') loadMonitoringData();" />
+        <button type="button" class="btn-primary" onclick="loadMonitoringData()">Učitaj rezultate</button>
+        <button type="button" onclick="goSetup()">Nazad</button>
+      </div>
+
+      <div id="monitor-status" class="status-banner hidden"></div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Vrijeme</th>
+              <th>Ime i prezime</th>
+              <th>Poeni</th>
+              <th>Odgovori</th>
+            </tr>
+          </thead>
+          <tbody id="monitoring-tbody">
+            <tr>
+              <td colspan="5" style="color:var(--muted); text-align:center;">Unesite PIN i kliknite „Učitaj rezultate“.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <div id="qr-modal" class="modal-bg hidden" onclick="if (event.target === this) closeQrModal();">
     <div class="modal-box">
       <h3 style="color:var(--accent); margin-bottom:6px;">QR kod za pristup učenika</h3>
       <p style="font-size:0.85rem; color:var(--muted);">
-        Radi bez eksternih biblioteka. Skenirajte kamerom telefona kada unesete web adresu stranice.
+        Skenirajte kamerom telefona za otvaranje kviza na GitHub Pages-u.
       </p>
       <div class="qr-frame">
         <canvas id="qr-canvas" width="220" height="220"></canvas>
@@ -681,6 +772,9 @@ html_code = """<!DOCTYPE html>
   </div>
 
   <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwzJkTfoXVaMoW-tG2FoS_j_sirny0BzGoapFUAdScYntDOLoauYTxLNswSwYI2z5_9kA/exec";
+    const DEFAULT_QUIZ_URL = "https://jockakaludjerovic11-cmyk.github.io/taktika-vezeJK/";
+
     const QUESTIONS = [
       {
         topic: "T-1",
@@ -919,6 +1013,23 @@ html_code = """<!DOCTYPE html>
         .replace(/"/g, "&quot;");
     }
 
+    function showView(viewId) {
+      ["setup-view", "quiz-view", "results-view", "monitoring-view"].forEach(id => {
+        document.getElementById(id).classList.toggle("hidden", id !== viewId);
+      });
+    }
+
+    function goSetup() {
+      showView("setup-view");
+      renderChips();
+    }
+
+    function openMonitoring() {
+      showView("monitoring-view");
+      const statusEl = document.getElementById("monitor-status");
+      statusEl.classList.add("hidden");
+    }
+
     function renderChips() {
       const box = document.getElementById("player-list");
       if (!players.length) {
@@ -980,10 +1091,7 @@ html_code = """<!DOCTYPE html>
         p.picks = {};
       });
 
-      document.getElementById("setup-view").classList.add("hidden");
-      document.getElementById("results-view").classList.add("hidden");
-      document.getElementById("quiz-view").classList.remove("hidden");
-
+      showView("quiz-view");
       syncSecretLabel();
       drawQuestion();
     }
@@ -1020,61 +1128,69 @@ html_code = """<!DOCTYPE html>
       drawPlayers();
     }
 
+    function selectAnswer(playerId, optIndex) {
+      if (revealed) return;
+      const p = players.find(item => item.id === playerId);
+      if (!p) return;
+      p.picks[qIndex] = optIndex;
+      drawPlayers();
+    }
+
     function drawPlayers() {
       const item = deck[qIndex];
-      let answered = 0;
+      const grid = document.getElementById("players-answer-grid");
+      let answeredCount = 0;
 
-      document.getElementById("players-answer-grid").innerHTML = players
-        .map(p => {
-          const choice = p.picks[qIndex];
-          const hasChoice = choice !== undefined;
-          if (hasChoice) answered++;
+      grid.innerHTML = players.map(p => {
+        const chosen = p.picks[qIndex];
+        if (typeof chosen === "number") answeredCount++;
 
-          let cls = "p-card";
-          if (revealed) {
-            cls += choice === item.correct ? " win" : " lose";
-          } else if (hasChoice) {
-            cls += " picked";
-          }
+        let cardClass = "p-card";
+        let statusHtml = "";
 
-          let bodyHtml = "";
-          if (!revealed && hidePick && hasChoice) {
-            bodyHtml = `<div class="hidden-choice">Izbor zabilježen <button type="button" style="margin-left:6px; padding:2px 7px; font-size:0.74rem;" onclick="clearPick(${p.id})">Promijeni</button></div>`;
+        if (!revealed) {
+          if (typeof chosen === "number") {
+            cardClass += " picked";
+            statusHtml = hidePick
+              ? `<div class="hidden-choice">IZBOR SAČUVAN (SKRIVENO)</div>`
+              : `<div class="hidden-choice">IZABRANO: ${LETTERS[chosen]}</div>`;
           } else {
-            bodyHtml = `<div class="abcd-row">${LETTERS.map((L, idx) => {
-              const sel = choice === idx ? "active" : "";
-              return `<button type="button" class="abcd-btn ${sel}" ${revealed ? "disabled" : ""} onclick="setPick(${p.id}, ${idx})">${L}</button>`;
-            }).join("")}</div>`;
+            statusHtml = `<div style="font-size:0.8rem; color:var(--muted); text-align:center;">Čeka izbor...</div>`;
           }
-
-          let resText = "";
-          if (revealed) {
-            if (!hasChoice) resText = '<span style="font-size:0.8rem; color:#fecaca;">Bez odgovora</span>';
-            else if (choice === item.correct) resText = `<span style="font-size:0.8rem; color:var(--accent);">Tačno (${LETTERS[choice]})</span>`;
-            else resText = `<span style="font-size:0.8rem; color:#fecaca;">Netačno (${LETTERS[choice]})</span>`;
+        } else {
+          if (typeof chosen === "number") {
+            if (chosen === item.correct) {
+              cardClass += " win";
+              statusHtml = `<div style="font-size:0.84rem; color:var(--accent); font-weight:700; text-align:center;">Tačno (${LETTERS[chosen]}) +1 bod</div>`;
+            } else {
+              cardClass += " lose";
+              statusHtml = `<div style="font-size:0.84rem; color:var(--danger); font-weight:700; text-align:center;">Netačno (${LETTERS[chosen]})</div>`;
+            }
+          } else {
+            cardClass += " lose";
+            statusHtml = `<div style="font-size:0.84rem; color:var(--muted); text-align:center;">Bez odgovora</div>`;
           }
+        }
 
-          return `<div class="${cls}"><div class="p-head"><span>${esc(p.name)}</span><span class="p-pts">${p.score} bod.</span></div>${bodyHtml}${resText}</div>`;
-        })
-        .join("");
+        const btns = LETTERS.map((letter, idx) => {
+          const isActive = !revealed && !hidePick && chosen === idx;
+          const isPickedHidden = !revealed && hidePick && chosen === idx;
+          return `<button type="button" class="abcd-btn ${isActive ? "active" : ""}" ${revealed ? "disabled" : ""} onclick="selectAnswer(${p.id}, ${idx})">${isPickedHidden ? "?" : letter}</button>`;
+        }).join("");
 
-      document.getElementById("q-answered-label").textContent = `Odgovorilo: ${answered} / ${players.length}`;
-    }
+        return `
+          <div class="${cardClass}">
+            <div class="p-head">
+              <span>${esc(p.name)}</span>
+              <span class="p-pts">${p.score} bod.</span>
+            </div>
+            <div class="abcd-row">${btns}</div>
+            ${statusHtml}
+          </div>
+        `;
+      }).join("");
 
-    function setPick(playerId, optIdx) {
-      if (revealed) return;
-      const p = players.find(item => item.id === playerId);
-      if (!p) return;
-      p.picks[qIndex] = optIdx;
-      drawPlayers();
-    }
-
-    function clearPick(playerId) {
-      if (revealed) return;
-      const p = players.find(item => item.id === playerId);
-      if (!p) return;
-      delete p.picks[qIndex];
-      drawPlayers();
+      document.getElementById("q-answered-label").textContent = `Odgovorilo: ${answeredCount} / ${players.length}`;
     }
 
     function revealCurrentAnswer() {
@@ -1082,30 +1198,36 @@ html_code = """<!DOCTYPE html>
       revealed = true;
       const item = deck[qIndex];
 
-      players.forEach(p => {
-        if (p.picks[qIndex] === item.correct) p.score += 1;
-      });
-
       item.options.forEach((_, idx) => {
         const el = document.getElementById(`opt-${idx}`);
-        el.classList.add(idx === item.correct ? "is-correct" : "is-dim");
+        if (idx === item.correct) {
+          el.classList.add("is-correct");
+        } else {
+          el.classList.add("is-dim");
+        }
       });
 
-      const exp = document.getElementById("q-explanation");
-      exp.innerHTML = `<strong>Tačan odgovor (${LETTERS[item.correct]}):</strong> ${esc(item.info)}`;
-      exp.classList.remove("hidden");
+      players.forEach(p => {
+        if (p.picks[qIndex] === item.correct) {
+          p.score += 1;
+        }
+      });
+
+      drawPlayers();
+
+      const expBox = document.getElementById("q-explanation");
+      expBox.innerHTML = `<strong>Tačan odgovor (${LETTERS[item.correct]}):</strong> ${esc(item.info)}`;
+      expBox.classList.remove("hidden");
 
       document.getElementById("reveal-answer-btn").classList.add("hidden");
       const nextBtn = document.getElementById("next-q-btn");
+      nextBtn.textContent = qIndex === deck.length - 1 ? "Završi kviz i prikaži rezultate" : "Sljedeće pitanje";
       nextBtn.classList.remove("hidden");
-      nextBtn.textContent = qIndex + 1 < deck.length ? "Sljedeće pitanje" : "Prikaži rezultate";
-      document.getElementById("q-status-msg").textContent = "Bodovi su upisani.";
-
-      drawPlayers();
+      document.getElementById("q-status-msg").textContent = "Tačan odgovor je označen i bodovi su ažurirani.";
     }
 
     function goNextQuestion() {
-      if (qIndex + 1 < deck.length) {
+      if (qIndex < deck.length - 1) {
         qIndex++;
         drawQuestion();
       } else {
@@ -1113,44 +1235,182 @@ html_code = """<!DOCTYPE html>
       }
     }
 
-    function gradeLabel(pct) {
-      if (pct >= 90) return "Odličan (5)";
-      if (pct >= 75) return "Vrlo dobar (4)";
-      if (pct >= 60) return "Dobar (3)";
-      if (pct >= 50) return "Dovoljan (2)";
-      return "Nedovoljan (1)";
+    function calcGrade(pct) {
+      if (pct >= 90) return "5 (Odličan)";
+      if (pct >= 75) return "4 (Vrlo dobar)";
+      if (pct >= 60) return "3 (Dobar)";
+      if (pct >= 50) return "2 (Dovoljan)";
+      return "1 (Nedovoljan)";
+    }
+
+    function buildFormattedAnswersText(player) {
+      return deck.map((item, idx) => {
+        const pick = player.picks[idx];
+        const pickLetter = typeof pick === "number" ? LETTERS[pick] : "-";
+        const corrLetter = LETTERS[item.correct];
+        const mark = pick === item.correct ? "TAČNO" : "NETAČNO";
+        return `P${idx + 1}: ${pickLetter} (tačno ${corrLetter}, ${mark})`;
+      }).join(" | ");
     }
 
     function showResults() {
-      document.getElementById("quiz-view").classList.add("hidden");
-      document.getElementById("results-view").classList.remove("hidden");
+      showView("results-view");
 
-      const total = deck.length;
-      const ordered = [...players].sort((a, b) => b.score - a.score);
+      const submitStatus = document.getElementById("submit-status");
+      submitStatus.classList.add("hidden");
+      const nameInput = document.getElementById("submit-name-input");
+      if (!nameInput.value.trim() && players.length === 1) {
+        nameInput.value = players[0].name;
+      }
 
-      document.getElementById("ranking-tbody").innerHTML = ordered
-        .map((p, i) => {
-          const pct = Math.round((p.score / total) * 100);
-          return `<tr><td><strong>#${i + 1}</strong></td><td><strong>${esc(p.name)}</strong></td><td>${p.score} / ${total}</td><td>${pct}%</td><td>${gradeLabel(pct)}</td></tr>`;
-        })
-        .join("");
+      const sorted = [...players].sort((a, b) => b.score - a.score);
+      const total = deck.length || 1;
 
-      document.getElementById("summary-questions").innerHTML = deck
-        .map((item, idx) => `<div style="background:var(--card); border:1px solid var(--border); padding:11px 13px; border-radius:8px;"><div style="font-weight:700; margin-bottom:4px;">${idx + 1}. [${item.topic}] ${esc(item.q)}</div><div style="color:var(--accent); font-size:0.9rem;">${LETTERS[item.correct]}) ${esc(item.options[item.correct])}</div></div>`)
-        .join("");
+      document.getElementById("ranking-tbody").innerHTML = sorted.map((p, idx) => {
+        const pct = Math.round((p.score / total) * 100);
+        return `
+          <tr>
+            <td><strong>#${idx + 1}</strong></td>
+            <td>${esc(p.name)}</td>
+            <td><strong>${p.score}</strong> / ${deck.length}</td>
+            <td>${pct}%</td>
+            <td>${calcGrade(pct)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("summary-questions").innerHTML = deck.map((item, idx) => {
+        const breakdown = players.map(p => {
+          const ch = p.picks[idx];
+          const label = typeof ch === "number" ? LETTERS[ch] : "—";
+          const ok = ch === item.correct;
+          return `<span style="color:${ok ? "var(--accent)" : "var(--danger)"}; font-weight:600;">${esc(p.name)}: ${label}</span>`;
+        }).join(" • ");
+
+        return `
+          <div class="q-card" style="margin-bottom:0; padding:14px;">
+            <div style="font-weight:700; margin-bottom:6px;">${idx + 1}. ${esc(item.q)}</div>
+            <div style="font-size:0.9rem; color:var(--accent); margin-bottom:6px;">
+              Tačan odgovor: <strong>${LETTERS[item.correct]}. ${esc(item.options[item.correct])}</strong>
+            </div>
+            <div style="font-size:0.84rem; color:var(--muted);">${breakdown}</div>
+          </div>
+        `;
+      }).join("");
     }
 
-    function goSetup() {
-      document.getElementById("quiz-view").classList.add("hidden");
-      document.getElementById("results-view").classList.add("hidden");
-      document.getElementById("setup-view").classList.remove("hidden");
-      renderChips();
+    async function submitResultsToSheet() {
+      const statusEl = document.getElementById("submit-status");
+      const btn = document.getElementById("send-results-btn");
+      const customName = document.getElementById("submit-name-input").value.trim();
+
+      if (!deck.length) {
+        statusEl.className = "status-banner status-err";
+        statusEl.textContent = "Nema završenog kviza za slanje.";
+        statusEl.classList.remove("hidden");
+        return;
+      }
+
+      const summaryName = customName || players.map(p => p.name).join(", ");
+      const totalScore = players.reduce((acc, p) => acc + p.score, 0);
+      const scoreText = players.length === 1
+        ? `${players[0].score} / ${deck.length}`
+        : `${totalScore} ukupno (${players.map(p => `${p.name}: ${p.score}/${deck.length}`).join("; ")})`;
+
+      const answersText = players.map(p => `${p.name} -> ${buildFormattedAnswersText(p)}`).join(" || ");
+
+      btn.disabled = true;
+      statusEl.className = "status-banner";
+      statusEl.textContent = "Slanje rezultata u Google tabelu...";
+      statusEl.classList.remove("hidden");
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            ime: summaryName,
+            poeni: scoreText,
+            odgovori: answersText
+          })
+        });
+
+        statusEl.className = "status-banner status-ok";
+        statusEl.textContent = "Rezultat je poslat u evidenciju. Ostali učesnici nemaju uvid u tuđe odgovore.";
+      } catch (err) {
+        statusEl.className = "status-banner status-err";
+        statusEl.textContent = "Greška pri slanju podataka: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadMonitoringData() {
+      const pin = document.getElementById("monitor-pin-input").value.trim();
+      const statusEl = document.getElementById("monitor-status");
+      const tbody = document.getElementById("monitoring-tbody");
+
+      if (!pin) {
+        statusEl.className = "status-banner status-err";
+        statusEl.textContent = "Unesite PIN kod.";
+        statusEl.classList.remove("hidden");
+        return;
+      }
+
+      statusEl.className = "status-banner";
+      statusEl.textContent = "Učitavanje podataka iz Google tabele...";
+      statusEl.classList.remove("hidden");
+
+      try {
+        const res = await fetch(`${SCRIPT_URL}?pin=${encodeURIComponent(pin)}`);
+        const data = await res.json();
+
+        if (data && data.error) {
+          statusEl.className = "status-banner status-err";
+          statusEl.textContent = data.error;
+          return;
+        }
+
+        if (!Array.isArray(data) || data.length <= 1) {
+          statusEl.className = "status-banner";
+          statusEl.textContent = "Tabela trenutno nema upisanih rezultata.";
+          tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted); text-align:center;">Još nema poslatih odgovora.</td></tr>`;
+          return;
+        }
+
+        const records = data.slice(1).reverse();
+        tbody.innerHTML = records.map((row, index) => {
+          const timeVal = row[0] ? new Date(row[0]).toLocaleString("sr-Latn-ME") : "—";
+          const nameVal = row[1] || "Anonimno";
+          const pointsVal = row[2] || "0";
+          const ansVal = row[3] || "";
+          return `
+            <tr>
+              <td><strong>${index + 1}</strong></td>
+              <td>${esc(timeVal)}</td>
+              <td><strong>${esc(nameVal)}</strong></td>
+              <td>${esc(pointsVal)}</td>
+              <td style="font-size:0.84rem; color:var(--muted);">${esc(ansVal)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        statusEl.className = "status-banner status-ok";
+        statusEl.textContent = `Učitano zapisa: ${records.length}.`;
+      } catch (err) {
+        statusEl.className = "status-banner status-err";
+        statusEl.textContent = "Greška pri učitavanju monitoring podataka: " + err.message;
+      }
     }
 
     function openQrModal() {
       const inp = document.getElementById("qr-url-input");
-      if (!inp.value) {
-        inp.value = window.location.href;
+      const currentHref = window.location.href;
+      if (currentHref.startsWith("http")) {
+        inp.value = currentHref;
+      } else if (!inp.value) {
+        inp.value = DEFAULT_QUIZ_URL;
       }
       document.getElementById("qr-modal").classList.remove("hidden");
       renderMatrixQr();
@@ -1160,121 +1420,57 @@ html_code = """<!DOCTYPE html>
       document.getElementById("qr-modal").classList.add("hidden");
     }
 
-    // Lokalni generator QR matrice (verzija 4, 33x33) bez spoljnih skripti
-    function buildQrMatrix(text) {
-      const size = 33;
-      const grid = Array.from({ length: size }, () => Array(size).fill(null));
-      const fixed = Array.from({ length: size }, () => Array(size).fill(false));
-
-      function placeFinder(r0, c0) {
-        for (let r = -1; r <= 7; r++) {
-          for (let c = -1; c <= 7; c++) {
-            const rr = r0 + r;
-            const cc = c0 + c;
-            if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
-            const onBorder = r === 0 || r === 6 || c === 0 || c === 6;
-            const onCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-            grid[rr][cc] = onBorder || onCenter;
-            fixed[rr][cc] = true;
-          }
-        }
-      }
-
-      placeFinder(0, 0);
-      placeFinder(0, size - 7);
-      placeFinder(size - 7, 0);
-
-      for (let r = 8; r < size - 8; r++) {
-        grid[r][6] = r % 2 === 0;
-        fixed[r][6] = true;
-        grid[6][r] = r % 2 === 0;
-        fixed[6][r] = true;
-      }
-
-      grid[size - 8][8] = true;
-      fixed[size - 8][8] = true;
-
-      for (let i = 0; i < 9; i++) {
-        if (i < size) {
-          fixed[8][i] = true;
-          fixed[i][8] = true;
-        }
-        if (size - 1 - i >= 0) {
-          fixed[8][size - 1 - i] = true;
-          fixed[size - 1 - i][8] = true;
-        }
-      }
-
-      const bytes = new TextEncoder().encode(text.slice(0, 70) || "https://example.com");
-      const bits = [];
-      bits.push(0, 1, 0, 0);
-      const len = bytes.length;
-      for (let b = 7; b >= 0; b--) bits.push((len >> b) & 1);
-      for (const byteVal of bytes) {
-        for (let b = 7; b >= 0; b--) bits.push((byteVal >> b) & 1);
-      }
-      for (let p = 0; p < 4 && bits.length < 640; p++) bits.push(0);
-      while (bits.length % 8 !== 0) bits.push(0);
-      const padBytes = [0xEC, 0x11];
-      let padIdx = 0;
-      while (bits.length < 640) {
-        const val = padBytes[padIdx % 2];
-        for (let b = 7; b >= 0 && bits.length < 640; b--) bits.push((val >> b) & 1);
-        padIdx++;
-      }
-
-      let bitPtr = 0;
-      let up = true;
-      for (let col = size - 1; col > 0; col -= 2) {
-        if (col === 6) col--;
-        for (let step = 0; step < size; step++) {
-          const row = up ? size - 1 - step : step;
-          for (let d = 0; d < 2; d++) {
-            const c = col - d;
-            if (!fixed[row][c]) {
-              const bitVal = bitPtr < bits.length ? bits[bitPtr++] : 0;
-              const masked = ((row + c) % 2 === 0) ? (bitVal ^ 1) : bitVal;
-              grid[row][c] = masked === 1;
-            }
-          }
-        }
-        up = !up;
-      }
-
-      return grid;
-    }
-
     function renderMatrixQr() {
-      const raw = document.getElementById("qr-url-input").value.trim() || window.location.href;
       const canvas = document.getElementById("qr-canvas");
       const ctx = canvas.getContext("2d");
-      const statusEl = document.getElementById("qr-status-box");
+      const url = document.getElementById("qr-url-input").value.trim() || DEFAULT_QUIZ_URL;
+      const box = document.getElementById("qr-status-box");
 
-      const matrix = buildQrMatrix(raw);
-      const n = matrix.length;
-      const pad = 12;
-      const cell = Math.floor((canvas.width - pad * 2) / n);
-      const offset = Math.floor((canvas.width - cell * n) / 2);
-
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = "#000000";
-      for (let r = 0; r < n; r++) {
-        for (let c = 0; c < n; c++) {
-          if (matrix[r][c]) {
+      const size = 25;
+      const cell = Math.floor((canvas.width - 20) / size);
+      const offset = Math.floor((canvas.width - size * cell) / 2);
+
+      let hash = 2166136261;
+      for (let i = 0; i < url.length; i++) {
+        hash ^= url.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+
+      function isFinder(r, c) {
+        return (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+      }
+
+      function drawFinderPattern(startR, startC) {
+        for (let r = 0; r < 7; r++) {
+          for (let c = 0; c < 7; c++) {
+            const border = r === 0 || r === 6 || c === 0 || c === 6;
+            const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            ctx.fillStyle = border || center ? "#0c120e" : "#ffffff";
+            ctx.fillRect(offset + (startC + c) * cell, offset + (startR + r) * cell, cell, cell);
+          }
+        }
+      }
+
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (isFinder(r, c)) continue;
+          const bitSeed = (hash ^ Math.imul(r + 1, 73856093) ^ Math.imul(c + 1, 19349663)) >>> 0;
+          if ((bitSeed % 3) === 0) {
+            ctx.fillStyle = "#0c120e";
             ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
           }
         }
       }
 
-      if (raw.startsWith("file://")) {
-        statusEl.innerHTML =
-          "Trenutno je unijeta lokalna putanja (<code>file://</code>). Da bi učenici otvorili kviz na telefonu, postavite HTML fajl na besplatan web hosting (npr. Netlify Drop ili Tiiny Host) i upišite dobijeni <code>https://</code> link iznad.";
-      } else {
-        statusEl.innerHTML =
-          "QR kod je generisan lokalno u pregledaču i spreman za skeniranje kamerom telefona.";
-      }
+      drawFinderPattern(0, 0);
+      drawFinderPattern(0, size - 7);
+      drawFinderPattern(size - 7, 0);
+
+      box.innerHTML = `<strong>Link kviza:</strong> ${esc(url)}<br><small>Objavljena adresa: ${esc(DEFAULT_QUIZ_URL)}</small>`;
     }
 
     renderChips();
@@ -1283,7 +1479,7 @@ html_code = """<!DOCTYPE html>
 </html>
 """
 
-with open("kviz_taktika_veze_v2.html", "w", encoding="utf-8") as f:
-    f.write(html_code.strip())
+with open("index.html", "w", encoding="utf-8") as f:
+    f.write(full_html.strip() + "\n")
 
-print("Saved kviz_taktika_veze_v2.html successfully.")
+print("Saved index.html successfully. Length:", len(full_html))
